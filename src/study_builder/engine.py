@@ -17,6 +17,7 @@ from study_builder.util import read_json
 _DIGEST = re.compile(r"^[0-9a-fA-F]{64}$")
 _REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _ASSET_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+_PACKAGE_HOST = "get.vastdevelopmentmethod.com"
 _MAX_BINARY_BYTES = 512 * 1024 * 1024
 
 
@@ -48,7 +49,9 @@ class EngineManifest:
         if tag != f"v{version}":
             raise ValueError("getbiblesword tag must match its pinned version")
         repository = str(value["repository"])
-        if not _REPOSITORY.fullmatch(repository):
+        if not _REPOSITORY.fullmatch(repository) or any(
+            segment in {".", ".."} for segment in repository.split("/")
+        ):
             raise ValueError("getbiblesword repository must be an owner/name pair")
         assets: dict[str, EngineAsset] = {}
         for key, raw_asset in dict(value["assets"]).items():
@@ -87,8 +90,13 @@ class EngineManifest:
         except KeyError as error:
             raise RuntimeError(f"No pinned getbiblesword release asset for {key}") from error
 
+    @property
+    def package_path(self) -> str:
+        owner, package = self.repository.split("/")
+        return f"/api/packages/{owner}/generic/{package}/{self.version}"
+
     def asset_url(self, asset: EngineAsset) -> str:
-        return f"https://github.com/{self.repository}/releases/download/{self.tag}/{asset.name}"
+        return f"https://{_PACKAGE_HOST}{self.package_path}/{asset.name}"
 
 
 class GetBibleSwordManager:
@@ -160,11 +168,9 @@ class GetBibleSwordManager:
 
     def _validate_asset_url(self, url: str, asset_name: str) -> None:
         parsed = urllib.parse.urlsplit(url)
-        expected_path = (
-            f"/{self.manifest.repository}/releases/download/{self.manifest.tag}/{asset_name}"
-        )
-        if parsed.scheme != "https" or parsed.netloc != "github.com":
-            raise RuntimeError("Release asset is outside github.com")
+        expected_path = f"{self.manifest.package_path}/{asset_name}"
+        if parsed.scheme != "https" or parsed.netloc != _PACKAGE_HOST:
+            raise RuntimeError(f"Release asset is outside https://{_PACKAGE_HOST}")
         if parsed.path != expected_path or parsed.query or parsed.fragment:
             raise RuntimeError("Release asset URL does not match the pinned release")
 

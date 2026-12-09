@@ -5,7 +5,6 @@ import hashlib
 import io
 import json
 import tarfile
-import urllib.error
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -32,6 +31,10 @@ def test_manifest_pins_release_and_architectures(
     asset = manifest.platform_asset()
     assert asset.name == f"getbiblesword-0.4.0-linux-{architecture}.tar.gz"
     assert asset.sha256 == sha256
+    assert manifest.asset_url(asset) == (
+        "https://get.vastdevelopmentmethod.com/api/packages/getBible/generic/getbiblesword/"
+        f"0.4.0/{asset.name}"
+    )
 
 
 def test_release_asset_url_is_scoped_to_pinned_repository(
@@ -39,18 +42,18 @@ def test_release_asset_url_is_scoped_to_pinned_repository(
 ) -> None:
     manager = GetBibleSwordManager(project_root / "conf/getbiblesword.json", tmp_path)
     manager._validate_asset_url(
-        "https://github.com/getbible/getbiblesword/releases/download/"
-        "v0.4.0/getbiblesword-0.4.0-linux-x86_64.tar.gz",
+        "https://get.vastdevelopmentmethod.com/api/packages/getBible/generic/getbiblesword/"
+        "0.4.0/getbiblesword-0.4.0-linux-x86_64.tar.gz",
         "getbiblesword-0.4.0-linux-x86_64.tar.gz",
     )
-    with pytest.raises(RuntimeError, match="outside github.com"):
+    with pytest.raises(RuntimeError, match="outside https://get.vastdevelopmentmethod.com"):
         manager._validate_asset_url(
             "https://example.com/archive.tar.gz",
             "getbiblesword-0.4.0-linux-x86_64.tar.gz",
         )
 
 
-def test_install_avoids_rate_limited_github_api(
+def test_install_downloads_only_the_pinned_distributor_archive(
     project_root: Path, tmp_path: Path, monkeypatch
 ) -> None:
     archive = io.BytesIO()
@@ -71,26 +74,23 @@ def test_install_avoids_rate_limited_github_api(
     monkeypatch.setattr("study_builder.engine.platform.system", lambda: "Linux")
     monkeypatch.setattr("study_builder.engine.platform.machine", lambda: "x86_64")
 
-    class RateLimitedApiHttp:
+    class PackageHttp:
         def __init__(self) -> None:
             self.urls: list[str] = []
 
-        def get_bytes(self, url, headers=None):
-            raise urllib.error.HTTPError(url, 403, "rate limit exceeded", {}, None)
-
         def download(self, url, target, expected_sha256=None, headers=None):
             self.urls.append(url)
-            assert url.startswith(
-                "https://github.com/getbible/getbiblesword/releases/download/v0.4.0/"
+            assert url == (
+                "https://get.vastdevelopmentmethod.com/api/packages/getBible/generic/"
+                "getbiblesword/0.4.0/getbiblesword-0.4.0-linux-x86_64.tar.gz"
             )
-            assert "api.github.com" not in url
             assert expected_sha256 == archive_sha256
             assert headers is None
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(archive_bytes)
             return target
 
-    http = RateLimitedApiHttp()
+    http = PackageHttp()
     manager = GetBibleSwordManager(manifest_path, tmp_path, http=http)
     monkeypatch.setattr(manager, "verify", lambda executable: {"path": str(executable)})
 

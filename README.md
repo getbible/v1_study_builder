@@ -41,16 +41,16 @@ same sources every other GetBible service reads.
 `getbiblesword.ndjson/v1`, and the exact x86-64/ARM64 Linux asset names and
 SHA-256 digests. On first use the builder:
 
-1. constructs the direct public download URL for the pinned tag and asset;
-2. downloads the architecture-specific archive without calling the GitHub API;
+1. constructs the VDM package URL for the pinned version and architecture;
+2. downloads the archive from `get.vastdevelopmentmethod.com`;
 3. verifies it against the SHA-256 digest committed in the manifest;
 4. safely extracts only `usr/bin/getbiblesword`;
 5. checks the executable's reported version and contract;
 6. caches it under `.work/tools/getbiblesword/0.4.0/`.
 
-The `getbible/getbiblesword` repository and its pinned release are public, so
-installation requires no repository token or GitHub API request. The automated
-smoke, integration, and production builds all exercise this unauthenticated path.
+Smoke, integration, and production builds all download the public package
+without credentials. The manifest's `repository` identifies the distributor
+owner and package name (`getBible/getbiblesword`).
 
 Install or verify it explicitly:
 
