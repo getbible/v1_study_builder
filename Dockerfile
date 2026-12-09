@@ -27,7 +27,6 @@ RUN python3 -m venv /opt/venv \
 
 ENV PATH="/opt/venv/bin:${PATH}"
 
-# The pinned release is installed on first use. Private getbiblesword releases
-# require GETBIBLESWORD_TOKEN at runtime; no credential is baked into the image.
+# The builder installs the pinned public VDM package on first use.
 ENTRYPOINT ["study-builder"]
 CMD ["--help"]
